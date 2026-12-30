@@ -381,9 +381,10 @@ function close(park){const s=ui.sheet;if(park&&saving&&saving===s)return;stopSca
 /* run a save: one at a time, never traps you if the connection hangs, and a retry reuses the same id */
 async function commit(s,fn){saving=s;s.sent=JSON.stringify(s.d);err='';sheet();const tm=setTimeout(()=>{if(saving===s){saving=null;if(ui.sheet===s){err='Still trying to save. Check your connection. You can close this or try again.';sheet()}}},8000);
   try{await fn();return true}catch(x){if(saving===s)saving=null;if(ui.sheet===s){err=why(x);sheet();$('#dlg').scrollTop=1e6}else toast(why(x));return false}finally{clearTimeout(tm);if(saving===s)saving=null}}
-function done(s,m,undo){for(const k in ui.parked)if(ui.parked[k]===s)delete ui.parked[k];
+function done(s,m,undo){const newer=!undo&&s.kind!=='goals'&&s.sent&&JSON.stringify(s.d)!==s.sent,own=()=>{s.d.id=s.d.id||s.d.nid;delete s.d.nid;delete s.d.live};
+  for(const k in ui.parked)if(ui.parked[k]===s){if(newer){own();keep();draw();return toast('Saved, but not your latest changes. Open it and save again.')}delete ui.parked[k]}
   /* you kept typing while a slow save finished: keep the newer changes on screen */
-  if(ui.sheet===s&&!undo&&s.kind!=='goals'&&s.sent&&JSON.stringify(s.d)!==s.sent){s.d.id=s.d.id||s.d.nid;delete s.d.live;err='Saved, but not the changes you made since. Tap save again to keep them.';sheet();$('#dlg').scrollTop=1e6;draw();return}
+  if(ui.sheet===s&&newer){own();err='Saved, but not the changes you made since. Tap save again to keep them.';sheet();$('#dlg').scrollTop=1e6;draw();return}
   if(ui.sheet===s)close();else{keep();draw()}const l=ui.lost;if(l&&l.kind===s.kind&&!undo){ui.lost=null;toast(m+'. Bring back the one you discarded?',l.back,'Bring back')}else toast(m,undo)}
 /* drop a leftover draft that did get saved, or whose entry is gone */
 function prune(){for(const k in ui.parked){const d=ui.parked[k]?.d;if(!d||d.nid&&log.some(e=>e.id===d.nid)||d.id&&!log.some(e=>e.id===d.id))delete ui.parked[k]}}
@@ -490,19 +491,19 @@ backrun:()=>{const d=ui.sheet.d,t=runSec(d);if(t)d.acc=t*1000;d.live=true;d.from
 pause:()=>{const d=ui.sheet.d;delete d.ask;if(d.from){d.acc+=Date.now()-d.from;d.from=0;flush(d)}else{d.from=Date.now();d.act=d.from;d.g=null;d.last=null}quiet();sheet();gps()},
 fin:()=>{const d=ui.sheet.d;if(!d.live)return;const s=Math.max(1,R(runSec(d)));flush(d);delete d.ask;
   /* keep a distance you corrected, plus anything run since */
-  const fixed=d.k0!=null&&num(d.dist)>0&&String(d.dist)!==String(d.dt),km=fixed?kmOf(d.dist,d.u)+Math.max(0,(d.km||0)-d.k0):d.km||0;if(km>.01){d.dist=toD(km,d.u);d.km=km;d.k0=km;d.dt=d.dist}
+  const fixed=num(d.dist)>0&&String(d.dist)!==String(d.dt??''),km=fixed?kmOf(d.dist,d.u)+Math.max(0,(d.km||0)-(d.k0||0)):d.km||0;if(km>.01){d.dist=toD(km,d.u);d.km=km;d.k0=km;d.dt=d.dist}
   Object.assign(d,{live:false,from:0,acc:s*1000,h:s/3600|0||'',m:(s%3600)/60|0,s:s%60});quiet();sheet();gps()},
 lift:t=>{const o=ui.parked.lift;if(o){resume('lift');if((o.d.src||o.d.plan||o.d.name)!==t.n){err='This workout is still in progress. Save or discard it before you start another.';sheet()}return}
   const u=G().units,bk=back(),plan=SES[t.n]||PLAN[t.n]?.length?t.n:'';open('lift',{name:t.n==='Empty workout'?'Workout':t.n,src:t.n,...ui.day?{}:{began:Date.now()},u,back:bk,plan,ex:SES[t.n]?SES[t.n].slice(0,t.q?3:9).map(([n,...q])=>{if(t.q)q[0]=Math.min(3,q[0]);const x=exNew(n,u,bk);x.sets.length=Math.min(x.sets.length,q[0]);while(x.sets.length<q[0])x.sets.push({w:'',...x.sets.at(-1),r:''});return{...x,q,qn:n}}):(PLAN[t.n].length?PLAN[t.n]:['']).map(n=>exNew(n,u,bk))})},
 pkw:t=>{const n=+t.n;ui.pk=ui.pk?.n===n?null:{n,i:ui.sheet.d.ex[n].sets.length>1?'all':0};sheet()},pkset:t=>{ui.pk={n:ui.pk.n,i:t.i==='all'?'all':+t.i};sheet()},
-setw:t=>{const s=ui.sheet,x=s.d.ex[ui.pk.n],v=+t.v,all=ui.pk.i==='all';for(const z of pkSets(x)){z.w=v||'';delete z.auto;if(v)z.pk=1;else delete z.pk}s.d.touch=Date.now();sheet()},
+setw:t=>{delete ui.pk.o;const s=ui.sheet,x=s.d.ex[ui.pk.n],v=+t.v,all=ui.pk.i==='all';for(const z of pkSets(x)){z.w=v||'';delete z.auto;if(v)z.pk=1;else delete z.pk}s.d.touch=Date.now();sheet()},
 plate:t=>{const d=ui.sheet.d,x=d.ex[ui.pk.n],b=barOf(x.n,d.u),w=pkW(x),k=ui.pk,old=k.pl&&Math.abs(b+2*k.pl.reduce((a,c)=>a+c,0)-w)<.01?k.pl:loadOf(w,b,d.u).o;k.pl=[...old,+t.v].sort((a,c)=>c-a);A.setw({v:r2(b+2*k.pl.reduce((a,c)=>a+c,0))})},
 unplate:t=>{const d=ui.sheet.d,x=d.ex[ui.pk.n],b=barOf(x.n,d.u),w=pkW(x),k=ui.pk,old=k.pl&&Math.abs(b+2*k.pl.reduce((a,c)=>a+c,0)-w)<.01?k.pl:loadOf(w,b,d.u).o;k.pl=old.filter((_,i)=>i!==+t.i);A.setw({v:r2(b+2*k.pl.reduce((a,c)=>a+c,0))})},
-pkmode:()=>{const d=ui.sheet.d,x=d.ex[ui.pk.n];if(barOf(x.n,d.u)!=null)setBar(x.n,-1);else{setBar(x.n,null);if(barOf(x.n,d.u)==null)setBar(x.n,BARS[ukey(d.u)][0]*(d.u==='us'?LB:1))}delete ui.pk.pl;sheet()},
+pkmode:()=>{delete ui.pk.o;const d=ui.sheet.d,x=d.ex[ui.pk.n];if(barOf(x.n,d.u)!=null)setBar(x.n,-1);else{setBar(x.n,null);if(barOf(x.n,d.u)==null)setBar(x.n,BARS[ukey(d.u)][0]*(d.u==='us'?LB:1))}delete ui.pk.pl;sheet()},
 addx:()=>{ui.sheet.d.ex.push(exNew('',ui.sheet.d.u));sheet()},rmx:t=>{ui.pk=null;ui.sheet.d.ex.splice(t.n,1);sheet()},adds:t=>{const s=ui.sheet.d.ex[t.n].sets;s.push({...(s.at(-1)||{w:'',r:''})});sheet()},rms:t=>{ui.pk=null;ui.sheet.d.ex[t.n].sets.splice(t.i,1);sheet()},
 other:t=>open('other',{name:t.n,min:'',effort:'Moderate'}),weight:()=>open('weight',{u:G().units,w:'',date:ds()}),
 goals:()=>{const g=G(),k=lastKg(),d={units:g.units,age:g.age||'',sex:g.sex||'',goal:g.goal||'toji',days:g.days,w:k?toW(k):'',ft:'',inch:'',cm:'',plan:g.plan==='toji'?'toji':'mine',soccer:[...socDays()],burn:g.burn||'',about:g.about||'',kcal:g.kcal,p:g.p,c:g.c,f:g.f};if(k)d.kx=k;if(g.cm){d.cmx=g.cm;putH(d,g.cm)}open('goals',d)},soc:t=>{const a=ui.sheet.d.soccer,i=+t.i,k=a.indexOf(i);k<0?a.push(i):a.splice(k,1);sheet()},calc:()=>{calc(ui.sheet.d);sheet()},
-edit:t=>{const e=log.find(x=>x.id===t.id);if(e)edit(e)},save,close:()=>close(true),discard:()=>{if(saving)return;const s=ui.sheet;close();const back=()=>{const o=ui.parked[s.kind];if(o)return toast(`${s.kind==='run'?'Your current run':o.d.name||'Your current workout'} is still open. Save or discard it first, then Lap will offer this one again.`,void(ui.lost={kind:s.kind,back}));ui.pk=null;ui.sheet=s;sheet();gps()};const l=ui.lost;if(l&&l.kind===s.kind){ui.lost=null;return toast('Discarded. Bring back the earlier one?',l.back,'Bring back')}toast('Discarded',back)},resume:t=>resume(t.k),
+edit:t=>{const e=log.find(x=>x.id===t.id);if(e)edit(e)},save,close:()=>close(true),discard:()=>{if(saving)return;const s=ui.sheet;close();const back=()=>{const o=ui.parked[s.kind];if(o)return toast(`${s.kind==='run'?'Your current run':o.d.name||'Your current workout'} is still open. Save or discard it first, then Lap will offer this one again.`,void(ui.lost={kind:s.kind,back}));ui.pk=null;ui.sheet=s;sheet();gps()};const l=ui.lost;if(l&&l.kind===s.kind){ui.lost={kind:s.kind,back};return toast('Discarded. Bring back the earlier one?',l.back,'Bring back')}toast('Discarded',back)},resume:t=>resume(t.k),
 del:async()=>{const s=ui.sheet,e=log.find(x=>x.id===s.d.id);if(saving)return;if(!e)return close();if(await commit(s,()=>store.del(e.id)))done(s,'Deleted',()=>store.put(e).then(draw).catch(x=>toast(why(x))))},
 setup:()=>open('setup',{}),
 setkey:async()=>{const v=$('#s-key').value.trim();if(!v.startsWith('sk-ant-'))return setupErr('That doesn’t look like a Claude API key. It starts with sk-ant-.');try{LAP.setKey(v)}catch{return setupErr('This phone wouldn’t store the key. Its storage is full or blocked.')}sample=await window.claude.use('sample');canImg=true;close();toast('AI is on')},
@@ -515,12 +516,12 @@ restore:async()=>{let o;try{o=JSON.parse($('#s-rest').value)}catch{}if(o?.lap!==
 nudge,sug:(t,b)=>say(b.textContent),clear:()=>{if(asking)return;const o=chat;chat=[];chatErr='';store.chat().catch(()=>{});draw();toast('Chat cleared',()=>{chat=o;store.chat().catch(()=>{});draw()})}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled&&(ready||b.dataset.a==='tab'))A[b.dataset.a]?.(b.dataset,b)});
 $('#dlg').addEventListener('input',e=>{const k=e.target.dataset.k,s=ui.sheet;if(!k||!s||k==='pkbar')return;const p=k.split('.'),l=p.pop(),o=p.reduce((o,x)=>o?.[x],s.d);if(!o)return;o[l]=e.target.value;
-  if(s.kind==='lift'){s.d.touch=Date.now();if(p[0]==='ex'&&l==='w'){delete o.auto;delete o.pk}}
+  if(s.kind==='lift'){s.d.touch=Date.now();if(p[0]==='ex'&&l==='w'){if(ui.pk)delete ui.pk.o;delete o.auto;delete o.pk}}
   if(s.kind==='goals'){if(k==='w'){delete s.d.kx;s.d.tw=1}if(k==='ft'||k==='inch'||k==='cm')delete s.d.cmx}
   if(scan&&!['note','date'].includes(k)){stopScan();for(const[a,t]of[['scan','Estimate again'],['pick','Fill in from a screenshot or treadmill photo']]){const b=$(`#dlg [data-a=${a}]`);if(b){b.disabled=false;b.textContent=t}}const b=$('#dlg [data-a=save]');if(b)b.disabled=false}
   if(err){err='';$('#dlg .err')?.remove()}keep();const t=$('#tot');if(t)t.textContent=s.kind==='meal'?mtx(s.d):ptx(s.d)});
 $('#dlg').addEventListener('change',e=>{const k=e.target.dataset.k,s=ui.sheet;if(!s||!k)return;
-  if(k==='pkbar'&&ui.pk){const d=s.d,x=d.ex[ui.pk.n],old=barOf(x.n,d.u),v=+e.target.value,w=pkW(x);setBar(x.n,d.u==='us'?v*LB:v);const n=y=>d.u==='us'?kc(y):num(y);for(const z of x.sets)if(n(z.w)&&n(z.w)>=old){z.w=r2(n(z.w)-old+v)||'';if(z.auto){delete z.auto;z.pk=1}}d.touch=Date.now();sheet();return}
+  if(k==='pkbar'&&ui.pk){const d=s.d,x=d.ex[ui.pk.n],old=barOf(x.n,d.u),v=+e.target.value;setBar(x.n,d.u==='us'?v*LB:v);const n=y=>d.u==='us'?kc(y):num(y),o=ui.pk.o??={bar:old,w:d.ex.filter(y=>same(y.n,x.n)).flatMap(y=>y.sets).map(z=>[z,n(z.w)])};for(const[z,w0]of o.w)if(w0&&w0>=o.bar)z.w=r2(w0-o.bar+v)||'';d.touch=Date.now();sheet();return}
   if(k==='units'){const d=s.d,from={...d,units:d.units==='us'?'metric':'us'},kg=gkg(from),cm=gcm(from);if(kg){d.kx=kg;d.w=toW(kg,d.units)}if(cm){d.cmx=cm;putH(d,cm)}sheet()}
   const m=k.match(/^ex\.(\d+)\.n$/);if(m)renamed(+m[1])});
 $('#exs').innerHTML=EX.map(x=>`<option value="${x}">`).join('');
