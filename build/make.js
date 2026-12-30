@@ -1,10 +1,10 @@
-import fs from 'fs';let h=fs.readFileSync('../index.html','utf8');
+import fs from 'fs';let h=fs.readFileSync('../src/index.html','utf8');
 const add=`<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Lap"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#1746c8"><script src="ai.js"></script>`;
 h=h.replace('</head>',()=>add+'</head>').replace(/<title>.*?<\/title>/,'<title>Lap</title>');fs.writeFileSync('../docs/index.html',h);
 fs.writeFileSync('../docs/manifest.webmanifest',JSON.stringify({name:'Lap',short_name:'Lap',start_url:'./',scope:'./',display:'standalone',background_color:'#1746c8',theme_color:'#1746c8',icons:[192,512].map(s=>({src:`icon-${s}.png`,sizes:`${s}x${s}`,type:'image/png'}))}));
 fs.writeFileSync('../docs/.nojekyll','');
-fs.writeFileSync('../docs/sw.js',`const C='lap-1',F=['./','ai.js','manifest.webmanifest','icon-192.png','icon-180.png'];
+fs.writeFileSync('../docs/sw.js',`const C='lap-2',F=['./','ai.js','manifest.webmanifest','icon-192.png','icon-180.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(F)))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||!(u.origin===location.origin||/fonts\\.(googleapis|gstatic)\\.com$/.test(u.hostname)))return;
-e.respondWith(fetch(e.request).then(r=>{if(r.ok){const k=r.clone();caches.open(C).then(c=>c.put(e.request,k))}return r}).catch(()=>caches.match(e.request,{ignoreSearch:true})))});`);
+e.respondWith(fetch(e.request,u.origin===location.origin?{cache:'no-cache'}:{}).then(r=>{if(r.ok){const k=r.clone();caches.open(C).then(c=>c.put(e.request,k))}return r}).catch(()=>caches.match(e.request,{ignoreSearch:true})))});`);
