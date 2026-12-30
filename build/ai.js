@@ -8,6 +8,11 @@ const fail=e=>{
   if(e instanceof Anthropic.AuthenticationError||e instanceof Anthropic.PermissionDeniedError)return{code:'bad_key'};
   if(e instanceof Anthropic.RateLimitError)return{code:'rate_limited'};
   if(e instanceof Anthropic.BadRequestError&&/credit|billing/i.test(e.message))return{code:'no_credit'};
+  if(e instanceof Anthropic.APIConnectionError)return{code:'offline'};
+  const t=e?.error?.error?.type||e?.type;
+  if(e?.status===402||t==='billing_error')return{code:'no_credit'};
+  if(e?.status===529||t==='overloaded_error')return{code:'overloaded'};
+  if(e instanceof Anthropic.BadRequestError&&/image/i.test(e.message))return{code:'image_rejected'};
   return{code:'upstream_error'}};
 async function ask(input,o={}){
   let text='';
