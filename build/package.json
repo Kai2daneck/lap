@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"build":"esbuild ai.js --bundle --minify --format=iife --target=safari16 --outfile=../docs/ai.js && node make.js"},"dependencies":{"@anthropic-ai/sdk":"^1.25.0","esbuild":"^0.28.2"}}
